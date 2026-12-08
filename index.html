@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="description" content="Aplicación Web Progresiva para gestionar actividades y recordatorios con soporte offline e IndexedDB." />
+  <title>Actividades PWA | Gestión Offline</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+
+  <!-- Barra de estado de red y sincronización -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 font-bold text-white">A</span>
+        <div>
+          <h1 class="text-base font-bold leading-tight">Mis Actividades</h1>
+          <p class="text-xs text-slate-400">Offline-First &amp; Sync</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Indicador de estado de conexión -->
+        <span id="network-badge" class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+          <span id="network-dot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
+          <span id="network-text">En línea</span>
+        </span>
+
+        <!-- Botón de permisos de notificación -->
+        <button id="btn-notify-perm" type="button" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 transition">
+          Activar Alertas
+        </button>
+
+        <!-- Botón de instalación PWA -->
+        <button id="btn-install" type="button" class="hidden rounded-lg bg-blue-600 hover:bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white transition">
+          Instalar App
+        </button>
+      </div>
+    </div>
+
+    <!-- Banner de cola de sincronización pendiente -->
+    <div id="sync-banner" class="hidden max-w-3xl mx-auto mt-2 rounded-lg bg-amber-500/15 border border-amber-500/30 px-3 py-2 text-xs text-amber-300 flex items-center justify-between">
+      <span id="sync-banner-text">Tienes cambios locales pendientes por sincronizar.</span>
+      <button id="btn-force-sync" type="button" class="underline font-semibold hover:text-amber-200">Sincronizar ahora</button>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-6 space-y-6">
+    <!-- Formulario CRUD (Crear / Editar) -->
+    <section aria-labelledby="form-heading" class="rounded-2xl bg-slate-900 border border-slate-800 p-5 shadow-lg">
+      <h2 id="form-heading" class="text-sm font-semibold uppercase tracking-wider text-blue-400 mb-4">
+        Nueva Actividad / Recordatorio
+      </h2>
+      <form id="activity-form" class="space-y-4">
+        <input type="hidden" id="activity-id" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="title" class="block text-xs font-medium text-slate-300 mb-1">Título de la actividad *</label>
+            <input id="title" type="text" required placeholder="Ej. Entregar Práctica 4 PWA"
+              class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label for="due-date" class="block text-xs font-medium text-slate-300 mb-1">Fecha y hora de recordatorio *</label>
+            <input id="due-date" type="datetime-local" required
+              class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:border-blue-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="sm:col-span-2">
+            <label for="description" class="block text-xs font-medium text-slate-300 mb-1">Descripción o notas</label>
+            <input id="description" type="text" placeholder="Detalles adicionales..."
+              class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label for="priority" class="block text-xs font-medium text-slate-300 mb-1">Prioridad</label>
+            <select id="priority"
+              class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:border-blue-500 focus:outline-none">
+              <option value="Alta">Alta</option>
+              <option value="Media" selected>Media</option>
+              <option value="Baja">Baja</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <button id="btn-cancel-edit" type="button" class="hidden rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm font-medium text-slate-300 transition">
+            Cancelar
+          </button>
+          <button id="btn-submit" type="submit" class="rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2 text-sm font-semibold text-white shadow transition">
+            Guardar Actividad
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Filtros y estado de almacenamiento -->
+    <section aria-labelledby="list-heading" class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="list-heading" class="text-sm font-semibold uppercase tracking-wider text-slate-400">
+          Actividades Guardadas (<span id="total-count">0</span>)
+        </h2>
+        <div class="flex items-center gap-2">
+          <label for="filter-status" class="sr-only">Filtrar por estado</label>
+          <select id="filter-status" class="rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs text-slate-300">
+            <option value="all">Todas</option>
+            <option value="pending">Pendientes</option>
+            <option value="completed">Completadas</option>
+          </select>
+          <button id="btn-test-push" type="button" class="rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 px-3 py-1.5 text-xs font-medium text-indigo-300 transition">
+            Probar Notificación SW
+          </button>
+        </div>
+      </div>
+
+      <!-- Contenedor dinámico de tarjetas -->
+      <div id="activities-list" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
